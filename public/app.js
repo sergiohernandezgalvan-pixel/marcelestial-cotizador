@@ -1707,11 +1707,7 @@ function rapidaFV() {
   ["rpPaneles", "rpW", "rpInv", "rpPrecioKwh"].forEach((id) => $("#" + id).addEventListener("input", calcFV));
   calcFV();
 
-  if (!Number(P.panel_precio)) {
-    aviso("#rpAviso", esDueno()
-      ? "Aún no defines los precios del cotizador rápido. Ve a Más → Cotizador rápido."
-      : "El administrador todavía no captura los precios del cotizador rápido.");
-  }
+
 }
 
 function partidasFV() {
@@ -1722,7 +1718,7 @@ function partidasFV() {
   const porInv = Number(P.paneles_por_inversor) || 20;
   const inv = numero($("#rpInv").value) || Math.max(1, Math.ceil(paneles / porInv));
   const lista = [
-    { clave: "PANEL", descripcion: `Panel fotovoltaico ${w} W`, unidad: "PZA", cantidad: paneles, precio: Number(P.panel_precio) || 0 },
+    { clave: "PANEL", descripcion: `Panel fotovoltaico ${w} W`, unidad: "PZA", cantidad: paneles, precio: precioW(w,"rapida") || Number(P.panel_precio) || 0 },
     { clave: "INVERSOR", descripcion: `Inversor ${$("#rpMarca").value} · ${$("#rpTension").value} V`, unidad: "PZA", cantidad: inv, precio: Number(P.inversor_precio) || 0 },
     { clave: "ESTRUCT", descripcion: "Estructura de montaje de aluminio anodizado", unidad: "PZA", cantidad: paneles, precio: Number(P.estructura_por_panel) || 0 },
     { clave: "MATELEC", descripcion: "Material eléctrico y fotovoltaico", unidad: "kWp", cantidad: kwp, precio: Number(P.electrico_por_kwp) || 0 },
@@ -1734,6 +1730,7 @@ function partidasFV() {
 function calcFV() {
   const P = paramFV();
   const { lista, kwp, inv, paneles } = partidasFV();
+  aviso("#rpAviso", lista.find(x=>x.clave==="PANEL")?.precio ? "" : "Falta definir el precio del panel en Más.");
   const total = lista.reduce((a, x) => a + x.cantidad * x.precio, 0);
   const prod = kwp * (Number(P.produccion_kwh_kwp_bim) || 150);   // kWh bimestrales
   /* Sin recibo no hay de dónde sacar el precio por kWh, así que el vendedor lo captura.
@@ -1962,10 +1959,11 @@ function calcularDimensionamiento(e) {
   const modulosEnteros = Math.ceil(modulos);
   const usar = e.modulosManual > 0 ? e.modulosManual : modulosEnteros;
 
-  const precioSugerido = precioDePanel(tar, e.tension, usar);
+  const fijo = precioW(Math.round(panel.kw*1000),"recibo");
+  const precioSugerido = fijo || precioDePanel(tar, e.tension, usar);
   const precioPanel = e.precioManual > 0 ? e.precioManual : precioSugerido;
   const tope = topeDeTarifa(tar, e.tension);
-  const fueraDeEscalon = usar > 0 && tope > 0 && usar > tope;
+  const fueraDeEscalon = !fijo && usar > 0 && tope > 0 && usar > tope;
 
   const guia = guiaDeInversores(usar);
   const fueraDeGuia = usar > 0 && !guia;
@@ -2113,7 +2111,7 @@ function pintarRecibo() {
     <div class="card">
       <h3>Equipo</h3>
       <div class="grid2">
-        <label class="f"><span>Tipo de panel</span><select id="rcPanel" onchange="calcRecibo()">
+        <label class="f"><span>Tipo de panel</span><select id="rcPanel" onchange="document.getElementById('rcPrecio').value='';calcRecibo()">
           ${paneles.map((x) => `<option ${x.clave === "710 W" ? "selected" : ""}>${esc(x.clave)}</option>`).join("")}
         </select></label>
         <label class="f"><span>Módulos a cotizar ${pista("modulos")}</span>
@@ -2121,7 +2119,7 @@ function pintarRecibo() {
         <label class="f"><span>Inversores</span>
           <input type="number" id="rcInversores" placeholder="automático" inputmode="numeric"></label>
         <label class="f"><span>Precio por panel ($) ${pista("precio")}</span>
-          <input type="number" id="rcPrecio" placeholder="según tarifa" ${esDueno() ? "" : "readonly"}></label>
+          <input type="number" id="rcPrecio" step="0.01" placeholder="según tarifa" ${esDueno() ? "" : "readonly"}></label>
       </div>
       <p style="font-size:11.5px;color:var(--slate)">
         Deja vacío lo que quieras que calcule la app. El precio sale de la tabla de la tarifa.</p>
@@ -2999,6 +2997,7 @@ function calcRecibo() {
   const n = (v, dec = 2) => Number(v || 0).toLocaleString("es-MX",
     { minimumFractionDigits: dec, maximumFractionDigits: dec });
   const ajustado = d.modulosManual > 0 && d.modulosManual !== r.modulosEnteros;
+  $("#rcPrecio").placeholder = money(r.precioSugerido);
   const precioTocado = d.precioManual > 0 && d.precioManual !== r.precioSugerido;
   if ($("#rcTensionTxt")) $("#rcTensionTxt").value = d.tension + " V";
 
@@ -3028,7 +3027,7 @@ function calcRecibo() {
           Number(r.tar.cargo_fijo) ? ` — del orden de <b>${money(r.tar.cargo_fijo)}</b> por periodo` : ""
         } y el alumbrado público. La cotización ya lo trae escrito.</div>` : ""}
     ${precioTocado ? `<div style="font-size:12px;color:var(--warn);margin-bottom:10px">
-      La tarifa marca <b>${money(r.precioSugerido)}</b> por panel; estás usando <b>${money(r.precioPanel)}</b>.</div>` : ""}
+      El precio configurado es <b>${money(r.precioSugerido)}</b> por panel; estás usando <b>${money(r.precioPanel)}</b>.</div>` : ""}
     ${r.fueraDeEscalon ? `<div style="font-size:12.5px;color:var(--warn);background:#FBF0E2;border-radius:10px;
       padding:11px 13px;margin-bottom:12px">
       <b>Fuera de la tabla de precios.</b> La tarifa ${esc(r.tar.clave || "")} tiene precio hasta
@@ -3180,6 +3179,7 @@ function formDimensionamiento() {
     ev.preventDefault();
     const d = Object.fromEntries(new FormData(ev.target));
     const valor = {
+      ...P,
       precio_por_panel: Number(P.precio_por_panel) || 0,
       m2_por_panel: numero(d.m2_por_panel), dias_periodo: numero(d.dias_periodo),
       enganche_pct: numero(d.enganche_pct), plazo_meses: numero(d.plazo_meses),
@@ -4812,6 +4812,11 @@ function verMas() {
       <button class="btn pri sm" onclick="verCatalogo()">Administrar catálogo</button>
     </div>
     <div class="card">
+      <h3>Precios por potencia</h3>
+      <p class="des">Precio de venta por panel en MXN para cotización rápida y recibo CFE.</p>
+      <button class="btn pri sm" onclick="preciosPorPotencia()">Editar precios por potencia</button>
+    </div>
+    <div class="card">
       <h3>Cotizador rápido</h3>
       <p style="font-size:13px;color:var(--slate);margin-bottom:12px">
         Precios unitarios que usa el cálculo rápido de fotovoltaico.</p>
@@ -5101,6 +5106,43 @@ window.reinvitar = async (id) => {
   } catch (x) { alert(x.message); }
 };
 
+function precioW(w, tipo) {
+  return Number(S.config.dimensionamiento?.preciosW?.[Number(w)]?.[tipo]) || 0;
+}
+async function preciosPorPotencia() {
+  if (!esDueno()) return;
+  let base;
+  try { base = (await api("config")).config.dimensionamiento; }
+  catch(e) { return alert(e.message); }
+  if (!base?.paneles?.length) return alert("Revisa la configuración de paneles.");
+  S.config.dimensionamiento = base;
+  const watts = [...new Set(paramDim().paneles.map(p => Math.round(p.kw*1000)))].sort((a,b)=>a-b);
+  abrirModal("Precios por potencia", `
+    <form id="fWatts">
+      <p style="font-size:13px;margin-bottom:12px">MXN por panel. En <b>Rápida</b> captura solo el panel. Los demás conceptos se suman aparte. En <b>Recibo CFE</b> captura el precio del sistema por módulo que sustituye la tabla de tarifas para cualquier cantidad y tensión. Se conserva el cobro separado de inversores si está activo.</p>
+      <p class="des">Deja vacío para usar el precio general o la tarifa habitual. Las cotizaciones guardadas conservan sus importes.</p>
+      ${watts.map(w=>`<fieldset style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:12px">
+        <legend><b> ${w} W </b></legend><div class="grid2">
+        ${['rapida','recibo'].map(k=>`<label class="f"><span>${k==='rapida'?'Rápida ($)':'Recibo CFE ($)'}</span>
+        <input type="number" name="${k}${w}" min="0.01" max="99999999.99" step="0.01" inputmode="decimal" placeholder="${k==='rapida'?'General':'Según tarifa'}" value="${precioW(w,k)||''}"></label>`).join('')}</div></fieldset>`).join('')}
+      <button type="submit" class="btn pri full">Guardar precios</button>
+    </form>`);
+  $("#fWatts").onsubmit = async ev => {
+    ev.preventDefault();
+    const d = new FormData(ev.target), preciosW = {...base.preciosW};
+    for(const w of watts) preciosW[w] = {rapida:Number(d.get('rapida'+w))||null, recibo:Number(d.get('recibo'+w))||null};
+    await conBoton(ev.submitter,async()=>{
+      try {
+        const ahora=(await api('config')).config.dimensionamiento;
+        if(JSON.stringify(ahora.preciosW)!==JSON.stringify(base.preciosW)) return alert("Los precios cambiaron. Vuelve a abrir el formulario.");
+        const valor={...ahora,preciosW};
+        await api('config',{method:'PATCH',body:{clave:'dimensionamiento',valor}});
+        S.config.dimensionamiento=valor;
+        cerrarModal();alert("Precios por potencia actualizados.");
+      }catch(e){alert(e.message)}
+    });
+  };
+}
 function formRapido() {
   const P = paramFV();
   const campo = (k, etq, ayuda) => `<label class="f"><span>${etq}</span>
@@ -5108,7 +5150,7 @@ function formRapido() {
     ${ayuda ? `<small style="font-size:11px;color:var(--slate)">${ayuda}</small>` : ""}</label>`;
   abrirModal("Precios del cotizador rápido", `
     <form id="fRap">
-      ${campo("panel_precio", "Precio por panel", "Costo al cliente de cada panel instalado")}
+      ${campo("panel_precio", "Precio general por panel", "Se usa si no hay precio específico por potencia.")}
       ${campo("inversor_precio", "Precio por inversor", "")}
       ${campo("estructura_por_panel", "Estructura por panel", "Riel, abrazaderas y tornillería de cada panel")}
       ${campo("electrico_por_kwp", "Material eléctrico por kWp", "")}
