@@ -282,6 +282,7 @@ export function revisarPrecios(partidas, tecnico, config, catalogo, recibo) {
   const guia = config.dimensionamiento?.guia_inversores || [];
   const porClave = new Map((catalogo || []).map((c) => [String(c.clave).toUpperCase(), Number(c.precio)]));
   const cerca = (a, b) => Math.abs(Number(a) - Number(b)) <= 0.5;
+  const preciosW = config.dimensionamiento?.preciosW?.[Number(tecnico?.wpanel)];
   const claveTarifa = String(tecnico?.tarifa || recibo?.tarifa || "");
   const tension = String(tecnico?.tension || recibo?.tension || "");
 
@@ -290,6 +291,12 @@ export function revisarPrecios(partidas, tecnico, config, catalogo, recibo) {
     const precio = Number(p.precio) || 0;
     const cant = Number(p.cantidad) || 0;
 
+    const fijo = Number(clave==="PANEL" ? preciosW?.rapida : clave==="SISTEMA-FV" ? preciosW?.recibo : 0);
+    if (fijo > 0) {
+      if (Math.round(precio*100)!==Math.round(fijo*100))
+        return {ok:false,mensaje:"El precio no coincide con el de esta potencia. Actualiza la aplicación y revisa la cotización."};
+      continue;
+    }
     if (clave === "SISTEMA-FV") {
       const tar = tarifas.find((t) => String(t.clave) === claveTarifa);
       if (!tar) return { ok: false, mensaje: "La cotización no indica la tarifa; no se puede validar el precio por módulo." };
