@@ -435,7 +435,17 @@ function bloqueMisionVision() {
 }
 
 const paramFV = () => S.config.rapido_fotovoltaico || {};
-const paramDim = () => S.config.dimensionamiento || {};
+const paramDim = () => {
+  const p = S.config.dimensionamiento || {};
+  const paneles = p.paneles || [];
+  // Conservar cualquier modelo de 550 W que ya haya configurado el administrador.
+  if (!paneles.length || paneles.some(x => Number(x.kw) === 0.55 || x.clave === "550 W")) return p;
+  const base = paneles.find(x => x.clave === "710 W") || paneles[0];
+  return { ...p, paneles: [...paneles, {
+    clave: "550 W", kw: 0.55,
+    eficiencia: base.eficiencia ?? 0.8, horas_solares: base.horas_solares ?? 5.6
+  }] };
+};
 
 /* ---------------- panel ---------------- */
 async function verPanel() {
@@ -1662,7 +1672,8 @@ function rapidaFV() {
         <label class="f"><span>Número de paneles</span>
           <input type="number" id="rpPaneles" min="1" value="300" inputmode="numeric"></label>
         <label class="f"><span>Watts por panel</span>
-          <input type="number" id="rpW" min="1" value="600" inputmode="numeric"></label>
+          <input type="number" id="rpW" list="potenciasFV" min="1" value="600" inputmode="numeric">
+          <datalist id="potenciasFV">${(paramDim().paneles || []).map(x => `<option value="${Math.round(x.kw * 1000)}"></option>`).join("")}</datalist></label>
         <label class="f"><span>Tensión</span>
           <select id="rpTension"><option>220</option><option>440</option></select></label>
         <label class="f"><span>Inversores</span>
@@ -3009,6 +3020,7 @@ function calcRecibo() {
       Este sistema cubre el <b>${n(r.cobertura, 0)}%</b> de su consumo: el cliente seguirá pagando
       alrededor de <b>${money(Math.max(0, r.consumo * r.precioKwh - r.ahorroPeriodo))}</b>
       de energía por periodo de ${n(r.dias, 0)} días. Se puede ampliar después.</div>` : ""}
+    ${Number(r.panel.kw) === 0.55 ? '<p style="color:var(--warn)">550 W · Confirma el precio del módulo y sus medidas. La guía de inversores está basada en módulos de 710 W.</p>' : ""}
     ${!ajustado && r.cobertura >= 100 && r.consumo > 0 ? `
       <div style="font-size:12.5px;background:#E9F1FB;border-radius:10px;padding:11px 13px;margin-bottom:12px">
         Este sistema cubre <b>todo</b> su consumo de energía, así que la propuesta dirá que pagará
